@@ -5,12 +5,12 @@
 package lab7p2;
 
 import javazoom.jl.player.Player;
-import java.io.File;
-import java.io.FileInputStream;
+import java.io.*;
 import javax.swing.*;
 import javax.swing.filechooser.FileNameExtensionFilter;
 import java.awt.*;
 import java.awt.image.BufferedImage;
+import java.util.ArrayList;
 
 public class visualReproductor extends JFrame {
     private DefaultListModel<Cancion> playlistModel;
@@ -19,7 +19,7 @@ public class visualReproductor extends JFrame {
     private JButton btnPlay, btnPause, btnResume, btnAdd, btnRemove;
     private JProgressBar progressBar;
 
-    private listaEnlazada playlist;
+    private ArrayList<Cancion> playlist; 
     private Player player;
     private FileInputStream fis;
     private int songTotalLength;
@@ -30,6 +30,8 @@ public class visualReproductor extends JFrame {
     private int tiempoActual;
     private int duracionCancion;
 
+    private final String FILE_PATH = "playlist.dat";
+
     public visualReproductor() {
         setTitle("Reproductor de Música");
         setSize(900, 600);
@@ -39,15 +41,15 @@ public class visualReproductor extends JFrame {
         Color fondo = new Color(25, 25, 25);
         Color texto = Color.WHITE;
 
-        playlist = new listaEnlazada();
+        playlist = cargarPlaylist();
         playlistModel = new DefaultListModel<>();
         playlistView = new JList<>(playlistModel);
         playlistView.setBackground(new Color(40, 40, 40));
         playlistView.setForeground(texto);
         playlistView.setFont(new Font("Segoe UI", Font.PLAIN, 14));
-
         JScrollPane scroll = new JScrollPane(playlistView);
-        scroll.getViewport().setBackground(new Color(40, 40, 40));
+
+        for (Cancion c : playlist) playlistModel.addElement(c);
 
         lblActual = new JLabel("Ninguna canción reproduciéndose", SwingConstants.CENTER);
         lblActual.setForeground(texto);
@@ -57,26 +59,29 @@ public class visualReproductor extends JFrame {
         lblTiempo.setForeground(Color.LIGHT_GRAY);
         lblTiempo.setFont(new Font("Segoe UI", Font.PLAIN, 14));
 
-        // Portada
         portadaLabel = new JLabel();
         portadaLabel.setHorizontalAlignment(SwingConstants.CENTER);
         portadaLabel.setPreferredSize(new Dimension(300, 300));
         portadaLabel.setBorder(BorderFactory.createLineBorder(Color.GRAY, 2));
         portadaLabel.setIcon(new ImageIcon(new BufferedImage(300, 300, BufferedImage.TYPE_INT_RGB)));
 
-        // Barra de tiempo (debajo de la portada)
         progressBar = new JProgressBar(0, 100);
         progressBar.setForeground(new Color(29, 185, 84));
-        progressBar.setBackground(new Color(50, 50, 50));
-        progressBar.setPreferredSize(new Dimension(300, 15));
-        progressBar.setValue(0);
+        progressBar.setBackground(new Color(60, 60, 60));
+        progressBar.setPreferredSize(new Dimension(300, 20));
+        progressBar.setBorder(BorderFactory.createLineBorder(Color.BLACK));
+
+        JPanel infoPanel = new JPanel(new GridLayout(3, 1));
+        infoPanel.setBackground(fondo);
+        infoPanel.add(lblActual);
+        infoPanel.add(lblTiempo);
+        infoPanel.add(progressBar);
 
         JPanel portadaPanel = new JPanel(new BorderLayout());
         portadaPanel.setBackground(fondo);
         portadaPanel.add(portadaLabel, BorderLayout.CENTER);
-        portadaPanel.add(progressBar, BorderLayout.SOUTH);
+        portadaPanel.add(infoPanel, BorderLayout.SOUTH);
 
-        // Botones de control
         btnPlay = crearBoton("▶ Reproducir", new Color(0, 123, 255), Color.BLACK);
         btnPause = crearBoton("⏸ Pausar", new Color(255, 193, 7), Color.BLACK);
         btnResume = crearBoton("⏯ Reanudar", new Color(23, 162, 184), Color.BLACK);
@@ -92,7 +97,7 @@ public class visualReproductor extends JFrame {
         eastPanel.add(portadaPanel, BorderLayout.NORTH);
         eastPanel.add(panelControles, BorderLayout.SOUTH);
 
-        // Botones de playlist
+      
         btnAdd = crearBoton("Agregar Canción", new Color(29, 185, 84), Color.BLACK);
         btnRemove = crearBoton("Eliminar Canción", new Color(255, 76, 76), Color.BLACK);
 
@@ -101,10 +106,8 @@ public class visualReproductor extends JFrame {
         panelPlaylistBtns.add(btnAdd);
         panelPlaylistBtns.add(btnRemove);
 
-        // Layout principal
         setLayout(new BorderLayout());
         getContentPane().setBackground(fondo);
-        add(lblActual, BorderLayout.NORTH);
         add(scroll, BorderLayout.CENTER);
         add(eastPanel, BorderLayout.EAST);
         add(panelPlaylistBtns, BorderLayout.SOUTH);
@@ -119,9 +122,7 @@ public class visualReproductor extends JFrame {
         playlistView.addListSelectionListener(e -> {
             if (!e.getValueIsAdjusting()) {
                 int index = playlistView.getSelectedIndex();
-                if (index >= 0) {
-                    mostrarInfo(playlist.obtener(index));
-                }
+                if (index >= 0) mostrarInfo(playlist.get(index));
             }
         });
     }
@@ -132,7 +133,7 @@ public class visualReproductor extends JFrame {
         btn.setForeground(letra);
         btn.setBackground(fondo);
         btn.setFocusPainted(false);
-        btn.setPreferredSize(new Dimension(140, 40));
+        btn.setPreferredSize(new Dimension(150, 40));
         return btn;
     }
 
@@ -145,62 +146,19 @@ public class visualReproductor extends JFrame {
 
             JTextField artistaField = new JTextField("Desconocido");
             JTextField generoField = new JTextField("General");
-            JLabel portadaPreview = new JLabel("Sin portada", SwingConstants.CENTER);
-            portadaPreview.setPreferredSize(new Dimension(120, 120));
-            portadaPreview.setBorder(BorderFactory.createLineBorder(Color.GRAY));
 
-            JButton portadaBtn = new JButton("Elegir portada");
-            final String[] rutaPortada = {null};
-            portadaBtn.addActionListener(ev -> {
-                JFileChooser imgChooser = new JFileChooser();
-                imgChooser.setFileFilter(new FileNameExtensionFilter("Imágenes", "jpg", "png"));
-                if (imgChooser.showOpenDialog(this) == JFileChooser.APPROVE_OPTION) {
-                    rutaPortada[0] = imgChooser.getSelectedFile().getAbsolutePath();
-                    portadaPreview.setText("");
-                    portadaPreview.setIcon(new ImageIcon(
-                            new ImageIcon(rutaPortada[0]).getImage().getScaledInstance(120, 120, Image.SCALE_SMOOTH)
-                    ));
-                }
-            });
+            JPanel panel = new JPanel(new GridLayout(2, 2, 10, 10));
+            panel.add(new JLabel("Artista:"));
+            panel.add(artistaField);
+            panel.add(new JLabel("Género:"));
+            panel.add(generoField);
 
-            JPanel panel = new JPanel(new GridBagLayout());
-            GridBagConstraints gbc = new GridBagConstraints();
-            gbc.insets = new Insets(5, 5, 5, 5);
-            gbc.fill = GridBagConstraints.HORIZONTAL;
-
-            gbc.gridx = 0; gbc.gridy = 0;
-            panel.add(new JLabel("Artista:"), gbc);
-            gbc.gridx = 1;
-            panel.add(artistaField, gbc);
-
-            gbc.gridx = 0; gbc.gridy = 1;
-            panel.add(new JLabel("Género:"), gbc);
-            gbc.gridx = 1;
-            panel.add(generoField, gbc);
-
-            gbc.gridx = 0; gbc.gridy = 2;
-            panel.add(portadaBtn, gbc);
-            gbc.gridx = 1;
-            panel.add(portadaPreview, gbc);
-
-            int result = JOptionPane.showConfirmDialog(
-                    this,
-                    panel,
-                    "Información de la canción",
-                    JOptionPane.OK_CANCEL_OPTION,
-                    JOptionPane.PLAIN_MESSAGE
-            );
-
+            int result = JOptionPane.showConfirmDialog(this, panel, "Información de la canción", JOptionPane.OK_CANCEL_OPTION);
             if (result == JOptionPane.OK_OPTION) {
-                Cancion nueva = new Cancion(
-                        titulo,
-                        artistaField.getText(),
-                        generoField.getText(),
-                        file.getAbsolutePath(),
-                        rutaPortada[0]
-                );
-                playlist.agregar(nueva);
+                Cancion nueva = new Cancion(titulo, artistaField.getText(), generoField.getText(), file.getAbsolutePath(), null);
+                playlist.add(nueva);
                 playlistModel.addElement(nueva);
+                guardarPlaylist();
             }
         }
     }
@@ -208,11 +166,12 @@ public class visualReproductor extends JFrame {
     private void eliminarCancion() {
         int index = playlistView.getSelectedIndex();
         if (index >= 0) {
-            playlist.eliminar(index);
+            playlist.remove(index);
             playlistModel.remove(index);
+            guardarPlaylist();
             portadaLabel.setIcon(new ImageIcon(new BufferedImage(300, 300, BufferedImage.TYPE_INT_RGB)));
             lblActual.setText("Ninguna canción reproduciéndose");
-            lblTiempo.setText("00:00");
+            lblTiempo.setText("00:00 / 00:00");
             progressBar.setValue(0);
             if (timer != null) timer.stop();
         }
@@ -222,7 +181,7 @@ public class visualReproductor extends JFrame {
         int index = playlistView.getSelectedIndex();
         if (index >= 0) {
             detener();
-            cancionActual = playlist.obtener(index);
+            cancionActual = playlist.get(index);
             try {
                 fis = new FileInputStream(cancionActual.rutaArchivo);
                 songTotalLength = fis.available();
@@ -248,16 +207,10 @@ public class visualReproductor extends JFrame {
                     try {
                         lblActual.setText("Reproduciendo: " + cancionActual.titulo + " - " + cancionActual.artista + " (" + cancionActual.genero + ")");
                         player.play();
-                        lblActual.setText("Ninguna canción reproduciéndose");
                         if (timer != null) timer.stop();
-                        progressBar.setValue(0);
-                    } catch (Exception e) {
-                        e.printStackTrace();
-                    }
+                    } catch (Exception e) { e.printStackTrace(); }
                 }).start();
-            } catch (Exception e) {
-                e.printStackTrace();
-            }
+            } catch (Exception e) { e.printStackTrace(); }
         }
     }
 
@@ -268,9 +221,7 @@ public class visualReproductor extends JFrame {
                 player.close();
                 if (timer != null) timer.stop();
             }
-        } catch (Exception e) {
-            e.printStackTrace();
-        }
+        } catch (Exception e) { e.printStackTrace(); }
     }
 
     private void reanudar() {
@@ -284,39 +235,25 @@ public class visualReproductor extends JFrame {
 
                 new Thread(() -> {
                     try {
-                        lblActual.setText("Reproduciendo: " + cancionActual.titulo + " - " + cancionActual.artista + " (" + cancionActual.genero + ")");
+                        lblActual.setText("Reproduciendo: " + cancionActual.titulo + " - " + cancionActual.artista);
                         player.play();
-                        lblActual.setText("Ninguna canción reproduciéndose");
                         if (timer != null) timer.stop();
-                        progressBar.setValue(0);
-                    } catch (Exception e) {
-                        e.printStackTrace();
-                    }
+                    } catch (Exception e) { e.printStackTrace(); }
                 }).start();
             }
-        } catch (Exception e) {
-            e.printStackTrace();
-        }
+        } catch (Exception e) { e.printStackTrace(); }
     }
 
     private void detener() {
         if (player != null) {
             player.close();
             lblActual.setText("Ninguna canción reproduciéndose");
-            lblTiempo.setText("00:00");
-            progressBar.setValue(0);
+            lblTiempo.setText("00:00 / 00:00");
             if (timer != null) timer.stop();
         }
     }
 
     private void mostrarInfo(Cancion c) {
-        if (c.rutaPortada != null) {
-            ImageIcon img = new ImageIcon(c.rutaPortada);
-            Image scaled = img.getImage().getScaledInstance(300, 300, Image.SCALE_SMOOTH);
-            portadaLabel.setIcon(new ImageIcon(scaled));
-        } else {
-            portadaLabel.setIcon(new ImageIcon(new BufferedImage(300, 300, BufferedImage.TYPE_INT_RGB)));
-        }
         lblActual.setText("Seleccionada: " + c.titulo + " - " + c.artista + " (" + c.genero + ")");
     }
 
@@ -324,6 +261,23 @@ public class visualReproductor extends JFrame {
         int min = segundos / 60;
         int sec = segundos % 60;
         return String.format("%02d:%02d", min, sec);
+    }
+
+
+    private void guardarPlaylist() {
+        try (ObjectOutputStream oos = new ObjectOutputStream(new FileOutputStream(FILE_PATH))) {
+            oos.writeObject(playlist);
+        } catch (Exception e) { e.printStackTrace(); }
+    }
+
+
+    @SuppressWarnings("unchecked")
+    private ArrayList<Cancion> cargarPlaylist() {
+        try (ObjectInputStream ois = new ObjectInputStream(new FileInputStream(FILE_PATH))) {
+            return (ArrayList<Cancion>) ois.readObject();
+        } catch (Exception e) {
+            return new ArrayList<>();
+        }
     }
 
     public static void main(String[] args) {

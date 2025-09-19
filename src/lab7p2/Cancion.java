@@ -9,12 +9,14 @@ package lab7p2;
  *
  * @author adrianaguilar
  */
-public class Cancion {
-    public String titulo;
-    public String artista;
-    public String genero;
-    public String rutaArchivo;
-    public String rutaPortada;
+import java.io.Serializable;
+
+public class Cancion implements Serializable {
+    String titulo;
+    String artista;
+    String genero;
+    String rutaArchivo;
+    String rutaPortada;
 
     public Cancion(String titulo, String artista, String genero, String rutaArchivo, String rutaPortada) {
         this.titulo = titulo;
@@ -29,4 +31,5 @@ public class Cancion {
         return titulo + " - " + artista + " (" + genero + ")";
     }
 }
+
 
